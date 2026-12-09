@@ -13,8 +13,10 @@ workflows:
       - name: Initialize keychain and fetch signing files
         script: |
           keychain initialize
+          openssl genrsa -out /tmp/cert_key.pem 2048
           app-store-connect fetch-signing-files "com.sephartmedia.ustamapp" \
             --type IOS_APP_STORE \
+            --certificate-key=@file:/tmp/cert_key.pem \
             --create
           keychain add-certificates
           xcode-project use-profiles
