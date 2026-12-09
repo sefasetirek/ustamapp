@@ -6,13 +6,18 @@ workflows:
     integrations:
       app_store_connect: Codemagic
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.sephartmedia.ustamapp
       flutter: stable
       xcode: latest
       cocoapods: default
     scripts:
+      - name: Initialize keychain and fetch signing files
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "com.sephartmedia.ustamapp" \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles
       - name: Disable Swift Package Manager
         script: flutter config --no-enable-swift-package-manager
       - name: Get dependencies
@@ -20,13 +25,6 @@ workflows:
       - name: Install CocoaPods
         script: |
           find . -name "Podfile" -execdir pod install \;
-          - name: Fetch signing files
-            script: |
-              app-store-connect fetch-signing-files "com.sephartmedia.ustamapp" \
-                --type IOS_APP_STORE \
-                --create
-      - name: Set up code signing settings on Xcode project
-        script: xcode-project use-profiles
       - name: Build ipa for distribution
         script: |
           flutter build ipa --release \
