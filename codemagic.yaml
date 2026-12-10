@@ -1,4 +1,4 @@
-workflows:
+﻿workflows:
   ios-release:
     name: iOS App Store Release
     instance_type: mac_mini_m2
@@ -13,7 +13,7 @@ workflows:
       - name: Initialize keychain and fetch signing files
         script: |
           keychain initialize
-          openssl genrsa -out /tmp/cert_key.pem 2048
+          openssl genrsa -traditional -out /tmp/cert_key.pem 2048
           app-store-connect fetch-signing-files "com.sephartmedia.ustamapp" \
             --type IOS_APP_STORE \
             --certificate-key=@file:/tmp/cert_key.pem \
@@ -29,7 +29,7 @@ workflows:
           find . -name "Podfile" -execdir pod install \;
       - name: Build Flutter iOS release without codesign
         script: |
-          BUILD_NUMBER=$(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1))
+          BUILD_NUMBER=$($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1)
           flutter build ios --release --no-codesign \
             --build-name=1.0.1 \
             --build-number=$BUILD_NUMBER
