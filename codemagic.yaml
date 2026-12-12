@@ -18,8 +18,12 @@ workflows:
           set -e
           flutter config --no-enable-swift-package-manager
           flutter pub get
+          cd ios
+          pod install
       - name: Apply App Store signing profiles
-        script: xcode-project use-profiles
+        script: |
+          xcode-project use-profiles --project ios/Runner.xcodeproj \
+            --code-signing-setup-verbose-logging
       - name: Build signed IPA
         script: |
           flutter build ipa --release \
