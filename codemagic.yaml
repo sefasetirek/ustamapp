@@ -1,4 +1,4 @@
-﻿workflows:
+workflows:
   ios-release:
     name: iOS App Store Release
     instance_type: mac_mini_m2
@@ -9,19 +9,47 @@
       flutter: stable
       xcode: latest
       cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.sephartmedia.ustamapp
     scripts:
-      - name: Create legacy P12 certificate and profile
+      - name: Configure CocoaPods and install Flutter dependencies
         script: |
-          mkdir -p /tmp/export
-          openssl genrsa -traditional -out /tmp/cert_key.pem 2048
-          app-store-connect fetch-signing-files "com.sephartmedia.ustamapp" \
-            --type IOS_APP_STORE \
-            --certificate-key=@file:/tmp/cert_key.pem \
-            --create
-          CERT_CER=$(find /Users/builder/Library/Developer/Xcode/UserData/Certificates -name "*.cer" | head -n 1)
-          P12_FILE=$(find /Users/builder/Library/Developer/Xcode/UserData/Certificates -name "*.p12" | head -n 1)
-          openssl pkcs12 -in "$P12_FILE" -clcerts -nokeys -out /tmp/cert.pem -passin pass:
-          openssl pkcs12 -export -legacy -inkey /tmp/cert_key.pem -in /tmp/cert.pem -out /tmp/export/ustamapp_dist.p12 -passout pass:123456
-          cp "/Users/builder/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision /tmp/export/ustamapp.mobileprovision
+          set -e
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+      - name: Apply App Store signing profiles
+        script: xcode-project use-profiles
+      - name: Build signed IPA
+        script: |
+          flutter build ipa --release \
+            --export-options-plist="$HOME/export_options.plist"
     artifacts:
-      - /tmp/export/*
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+
+  ios-simulator:
+    name: iOS Simulator
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Configure CocoaPods and install Flutter dependencies
+        script: |
+          set -e
+          flutter config --no-enable-swift-package-manager
+          flutter pub get
+      - name: Build and package the simulator app
+        script: |
+          set -e
+          flutter build ios --simulator --debug --no-codesign
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app \
+            build/ios/iphonesimulator/Runner-simulator.zip
+    artifacts:
+      - build/ios/iphonesimulator/Runner-simulator.zip
