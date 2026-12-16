@@ -86,17 +86,40 @@ Future<void> _servisPuaniniYenidenHesapla(String servisId) async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await MobileAds.instance.initialize();
-  await Firebase.initializeApp(
-    options: const FirebaseOptions(
-      apiKey: 'AIzaSyAd9sHkC9EB3QyOBvKAWgTObBTnKyHC1FE',
-      appId: '1:771920257967:web:4feb8ce6c6f99bbd71055a',
-      messagingSenderId: '771920257967',
-      projectId: 'ustam-cepte-e749a',
-      authDomain: 'ustam-cepte-e749a.firebaseapp.com',
-      storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
-    ),
-  );
+  
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError caught: ${details.exception}');
+  };
+
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    debugPrint('Global error caught: $error\n$stack');
+    return true; // Uygulamanın aniden kapanmasını/çökmesini engeller
+  };
+
+  try {
+    await MobileAds.instance.initialize();
+  } catch (e) {
+    debugPrint('MobileAds initialization error: $e');
+  }
+
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: 'AIzaSyAd9sHkC9EB3QyOBvKAWgTObBTnKyHC1FE',
+          appId: '1:771920257967:web:4feb8ce6c6f99bbd71055a',
+          messagingSenderId: '771920257967',
+          projectId: 'ustam-cepte-e749a',
+          authDomain: 'ustam-cepte-e749a.firebaseapp.com',
+          storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
+        ),
+      );
+    }
+  } catch (e) {
+    debugPrint('Firebase initialization error: $e');
+  }
+
   runApp(const UstamApp());
 }
 
@@ -182,7 +205,7 @@ class _UstamAppLogo extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Image.asset(
-          'assets/ustamceptelogo.png',
+          'assets/logo.png',
           fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {
             return const Icon(
@@ -223,6 +246,9 @@ class _ServisModeli {
   final int begeniSayisi;
   final bool sistemIndirimAktifMi;
   final int sistemIndirimTutari;
+  final bool tamirRandevuAktifMi;
+  final bool konumaCagirAktifMi;
+  final bool whatsappAktifMi;
 
   const _ServisModeli({
     required this.id,
@@ -248,6 +274,9 @@ class _ServisModeli {
     required this.begeniSayisi,
     required this.sistemIndirimAktifMi,
     required this.sistemIndirimTutari,
+    this.tamirRandevuAktifMi = true,
+    this.konumaCagirAktifMi = true,
+    this.whatsappAktifMi = true,
   });
 
   factory _ServisModeli.fromDoc(DocumentSnapshot doc) {
@@ -281,6 +310,9 @@ class _ServisModeli {
       begeniSayisi: (d['begeniSayisi'] ?? 0).toInt(),
       sistemIndirimAktifMi: d['sistemIndirimAktifMi'] == true,
       sistemIndirimTutari: (d['sistemIndirimTutari'] ?? 200).toInt(),
+      tamirRandevuAktifMi: d['tamirRandevuAktifMi'] ?? true,
+      konumaCagirAktifMi: d['konumaCagirAktifMi'] ?? true,
+      whatsappAktifMi: d['whatsappAktifMi'] ?? true,
     );
   }
 }
@@ -539,7 +571,7 @@ class _AnaSayfaIskeletiState extends State<AnaSayfaIskeleti> {
 }
 
 // ============================================================================
-// ADMOB BANNER REKLAM WIDGET'I
+// ADMOB BANNER REKLAM WIDGET'I (ANDROID & IOS REKLAM BİRİMİ KİMLİKLERİ)
 // ============================================================================
 class AdMobBannerWidget extends StatefulWidget {
   const AdMobBannerWidget({super.key});
@@ -552,12 +584,10 @@ class _AdMobBannerWidgetState extends State<AdMobBannerWidget> {
   BannerAd? _bannerAd;
   bool _isAdLoaded = false;
 
-  // Google AdMob Test Reklam Birimi Kimlikleri (Ad Unit IDs)
-  // Android Test ID: ca-app-pub-3940256099942544/6300978111
-  // iOS Test ID:     ca-app-pub-3940256099942544/2934735716
+  // Reklam Birimi Kimlikleri (Ad Unit IDs - "/" içerenler)
   final String _adUnitId = Platform.isAndroid
       ? 'ca-app-pub-4819592999178858/7245638929'
-      : 'ca-app-pub-3940256099942544/2934735716';
+      : 'ca-app-pub-4819592999178858/8130276927';
 
   @override
   void initState() {
@@ -566,24 +596,34 @@ class _AdMobBannerWidgetState extends State<AdMobBannerWidget> {
   }
 
   void _loadBannerAd() {
-    _bannerAd = BannerAd(
-      adUnitId: _adUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          if (mounted) {
-            setState(() {
-              _isAdLoaded = true;
-            });
-          }
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          debugPrint('AdMob Banner yüklenirken hata oluştu: $error');
-        },
-      ),
-    )..load();
+    try {
+      _bannerAd = BannerAd(
+        adUnitId: _adUnitId,
+        size: AdSize.banner,
+        request: const AdRequest(),
+        listener: BannerAdListener(
+          onAdLoaded: (ad) {
+            if (mounted) {
+              setState(() {
+                _isAdLoaded = true;
+              });
+            }
+          },
+          onAdFailedToLoad: (ad, error) {
+            ad.dispose();
+            debugPrint('AdMob Banner yüklenirken hata oluştu: $error');
+            if (mounted) {
+              setState(() {
+                _isAdLoaded = false;
+                _bannerAd = null;
+              });
+            }
+          },
+        ),
+      )..load();
+    } catch (e) {
+      debugPrint('AdMob load error: $e');
+    }
   }
 
   @override
@@ -699,9 +739,13 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
         _konumAlindi = true;
         _konumUyariMesaji = null;
       });
-      try {
-        _mapController.move(yeni, 14.2);
-      } catch (_) {}
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          try {
+            _mapController.move(yeni, 14.2);
+          } catch (_) {}
+        }
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -964,62 +1008,67 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
                     ),
                   ],
                   const Divider(height: 26, color: kInceCizgiGri),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: kMarkaKirmizi,
-                            foregroundColor: kAnaBeyaz,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                  if (servis.tamirRandevuAktifMi || servis.konumaCagirAktifMi) ...[
+                    Row(
+                      children: [
+                        if (servis.tamirRandevuAktifMi)
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: kMarkaKirmizi,
+                                foregroundColor: kAnaBeyaz,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () {
+                                Navigator.pop(context);
+                                _tamirRandevuFormuAc(servis);
+                              },
+                              icon: const Icon(Icons.build_circle, size: 19),
+                              label: const Text(
+                                'Tamir / Randevu',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
                           ),
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _tamirRandevuFormuAc(servis);
-                          },
-                          icon: const Icon(Icons.build_circle, size: 19),
-                          label: const Text(
-                            'Tamir / Randevu',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: kKoyuAntrasit,
-                            foregroundColor: kAnaBeyaz,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        if (servis.tamirRandevuAktifMi && servis.konumaCagirAktifMi)
+                          const SizedBox(width: 10),
+                        if (servis.konumaCagirAktifMi)
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: kKoyuAntrasit,
+                                foregroundColor: kAnaBeyaz,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () async {
+                                Navigator.pop(context);
+                                await _talepGonderFirestore(
+                                  servis: servis,
+                                  talepTuru: 'Konuma Git (Yol Yardım)',
+                                  aciklama:
+                                  'Bulunduğum konuma yol yardım / usta desteği istiyorum.',
+                                  randevuTarihi: '',
+                                );
+                              },
+                              icon: const Icon(Icons.sos, size: 19),
+                              label: const Text(
+                                'Konuma Çağır',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
                           ),
-                          onPressed: () async {
-                            Navigator.pop(context);
-                            await _talepGonderFirestore(
-                              servis: servis,
-                              talepTuru: 'Konuma Git (Yol Yardım)',
-                              aciklama:
-                              'Bulunduğum konuma yol yardım / usta desteği istiyorum.',
-                              randevuTarihi: '',
-                            );
-                          },
-                          icon: const Icon(Icons.sos, size: 19),
-                          label: const Text(
-                            'Konuma Çağır',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Row(
                     children: [
                       Expanded(
@@ -1040,8 +1089,8 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
                           label: const Text('Yol Tarifi'),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      if (servis.telefon.isNotEmpty)
+                      if (servis.whatsappAktifMi && servis.telefon.isNotEmpty) ...[
+                        const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
@@ -1064,6 +1113,7 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
                             label: const Text('WhatsApp'),
                           ),
                         ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -1337,10 +1387,12 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
 
             // Kullanıcı online durumunu güncelle
             if (user != null) {
-              FirebaseFirestore.instance
-                  .collection('kullanicilar')
-                  .doc(user.uid)
-                  .set({'sonGirisTarihi': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                FirebaseFirestore.instance
+                    .collection('kullanicilar')
+                    .doc(user.uid)
+                    .set({'sonGirisTarihi': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+              });
             }
 
             return StreamBuilder<QuerySnapshot>(
@@ -5092,6 +5144,9 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
                   'aylikHizmetSayisi': 0,
                   'sistemIndirimAktifMi': false,
                   'sistemIndirimTutari': 200,
+                  'tamirRandevuAktifMi': true,
+                  'konumaCagirAktifMi': true,
+                  'whatsappAktifMi': true,
                   'olusturmaTarihi': FieldValue.serverTimestamp(),
                   });
                   }
@@ -5155,6 +5210,9 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
         ? (servis.yoneticiOnayliMi && servis.onayDurumu == 'onaylandi')
         : true;
     bool sistemIndirim = servis?.sistemIndirimAktifMi ?? false;
+    bool tamirRandevuAktif = servis?.tamirRandevuAktifMi ?? true;
+    bool konumaCagirAktif = servis?.konumaCagirAktifMi ?? true;
+    bool whatsappAktif = servis?.whatsappAktifMi ?? true;
     bool konumAliniyor = false;
 
     await showDialog(
@@ -5357,6 +5415,41 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
                             labelText: 'Sistem İndirim Tutarı (TL)'),
                       ),
                     ],
+                    const Divider(height: 20),
+                    const Text(
+                      'Harita Buton Seçenekleri:',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: kMarkaKirmizi,
+                      title: const Text('Tamir / Randevu Butonu'),
+                      subtitle: const Text('Haritada randevu alma butonu görünsün'),
+                      value: tamirRandevuAktif,
+                      onChanged: (v) =>
+                          setDialogState(() => tamirRandevuAktif = v),
+                    ),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: kKoyuAntrasit,
+                      title: const Text('Konuma Çağır (Yol Yardım) Butonu'),
+                      subtitle: const Text('Haritada yol yardım butonu görünsün'),
+                      value: konumaCagirAktif,
+                      onChanged: (v) =>
+                          setDialogState(() => konumaCagirAktif = v),
+                    ),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: Colors.green,
+                      title: const Text('WhatsApp İletişim Butonu'),
+                      subtitle: const Text('Haritada WhatsApp butonu görünsün'),
+                      value: whatsappAktif,
+                      onChanged: (v) =>
+                          setDialogState(() => whatsappAktif = v),
+                    ),
                   ],
                 ),
               ),
@@ -5416,6 +5509,9 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
                     'onayDurumu': yayindaOnayli ? 'onaylandi' : 'pasif',
                     'sistemIndirimAktifMi': sistemIndirim,
                     'sistemIndirimTutari': indirimTutar,
+                    'tamirRandevuAktifMi': tamirRandevuAktif,
+                    'konumaCagirAktifMi': konumaCagirAktif,
+                    'whatsappAktifMi': whatsappAktif,
                   };
 
                   if (duzenlemeModu) {
@@ -5556,6 +5652,19 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance.collection('servisler').snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          final hata = snapshot.error;
+          final mesaj = hata is FirebaseException &&
+                  hata.code == 'permission-denied'
+              ? 'Bu hesabın servisleri okuma izni yok.'
+              : 'Servisler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(mesaj, textAlign: TextAlign.center),
+            ),
+          );
+        }
         if (!snapshot.hasData) {
           return const Center(
               child: CircularProgressIndicator(color: kMarkaKirmizi));
@@ -5655,10 +5764,12 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
             ),
             Expanded(
               child: filtrelenmis.isEmpty
-                  ? const Center(
+                  ? Center(
                 child: Text(
-                  'Bu filtrede servis kaydı bulunmuyor.',
-                  style: TextStyle(color: kIkincilGri),
+                  tumServisler.isEmpty
+                      ? 'Henüz servis kaydı bulunmuyor.'
+                      : 'Bu filtrede servis kaydı bulunmuyor.',
+                  style: const TextStyle(color: kIkincilGri),
                 ),
               )
                   : ListView.builder(
