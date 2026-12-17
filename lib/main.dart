@@ -643,31 +643,7 @@ class _AdMobBannerWidgetState extends State<AdMobBannerWidget> {
         child: AdWidget(ad: _bannerAd!),
       );
     }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      height: 50,
-      decoration: BoxDecoration(
-        color: kAnaBeyaz,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kInceCizgiGri),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.ads_click, color: kIkincilGri, size: 20),
-          SizedBox(width: 8),
-          Text(
-            'Sponsorlu Reklam Alanı',
-            style: TextStyle(
-              color: kIkincilGri,
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
+    return const SizedBox.shrink();
   }
 }
 
@@ -3325,6 +3301,81 @@ class HesabimPaneli extends StatelessWidget {
       ),
     );
   }
+  Future<void> _hesabiSilPenceresi(BuildContext context) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kAnaBeyaz,
+        title: const Text('Hesabımı Sil'),
+        content: const Text(
+          'Hesabınız ve profil bilgileriniz kalıcı olarak silinecektir. Bu işlem geri alınamaz. Devam etmek istiyor musunuz?',
+          style: TextStyle(color: kKoyuAntrasit, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('İptal', style: TextStyle(color: kIkincilGri)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kMarkaKirmizi,
+              foregroundColor: kAnaBeyaz,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Evet, Kalıcı Olarak Sil'),
+          ),
+        ],
+      ),
+    );
+
+    if (onay != true) return;
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      // 1. Firestore'daki kullanıcı belgesini sil
+      await FirebaseFirestore.instance
+          .collection('kullanicilar')
+          .doc(user.uid)
+          .delete();
+
+      // 2. Firebase Auth hesabını sil
+      await user.delete();
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.green.shade700,
+            content: const Text('Hesabınız başarıyla silindi.'),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!context.mounted) return;
+      if (e.code == 'requires-recent-login') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: kMarkaKirmizi,
+            content: Text(
+              'Güvenlik nedeniyle hesabınızı silmek için lütfen çıkış yapıp tekrar giriş yapın, ardından tekrar deneyin.',
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Hata oluştu: ${e.message ?? e.code}'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Bir hata oluştu: $e')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3521,6 +3572,31 @@ class HesabimPaneli extends StatelessWidget {
                 onTap: () async {
                   await FirebaseAuth.instance.signOut();
                 },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: kAcikKirmiziZemin,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: kMarkaKirmizi.withValues(alpha: 0.35),
+                ),
+              ),
+              child: ListTile(
+                leading: const Icon(Icons.delete_forever, color: kMarkaKirmizi),
+                title: const Text(
+                  'Hesabımı Sil',
+                  style: TextStyle(
+                    color: kMarkaKirmizi,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Hesabınızı ve verilerinizi kalıcı olarak kaldırır',
+                  style: TextStyle(fontSize: 12, color: kIkincilGri),
+                ),
+                onTap: () => _hesabiSilPenceresi(context),
               ),
             ),
           ],
@@ -4596,6 +4672,31 @@ class _GrupSohbetSayfasiState extends State<GrupSohbetSayfasi> {
                                   if (secim == 'etiketle') {
                                     Navigator.pop(context);
                                     _uyeEtiketSec(uye.adSoyad);
+                                  } else if (secim == 'sikayet') {
+                                    await FirebaseFirestore.instance.collection('sikayetler').add({
+                                      'sikayetEdenUid': widget.mevcutUid,
+                                      'sikayetEdilenUid': uye.uid,
+                                      'grupId': widget.grupId,
+                                      'tarih': FieldValue.serverTimestamp(),
+                                    });
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Şikayetiniz incelemeye alındı.')),
+                                      );
+                                    }
+                                  } else if (secim == 'engelle') {
+                                    await FirebaseFirestore.instance
+                                        .collection('kullanicilar')
+                                        .doc(widget.mevcutUid)
+                                        .set({
+                                      'engellenenler': FieldValue.arrayUnion([uye.uid]),
+                                    }, SetOptions(merge: true));
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('${uye.adSoyad} engellendi.')),
+                                      );
+                                    }
+
                                   } else if (secim == 'devret' &&
                                       kurucuMu) {
                                     await FirebaseFirestore.instance
@@ -4620,6 +4721,14 @@ class _GrupSohbetSayfasiState extends State<GrupSohbetSayfasi> {
                                   const PopupMenuItem(
                                     value: 'etiketle',
                                     child: Text('@Etiketle ve Bildir'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'sikayet',
+                                    child: Text('Kullanıcıyı Şikayet Et'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'engelle',
+                                    child: Text('Kullanıcıyı Engelle'),
                                   ),
                                   if (kurucuMu) ...[
                                     const PopupMenuItem(

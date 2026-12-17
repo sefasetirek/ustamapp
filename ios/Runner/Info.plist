@@ -50,6 +50,6 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Yakındaki motor tamircilerini görebilmeniz için konum bilginize ihtiyaç duyulmaktadır.</string>
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
+    <string>ca-app-pub-4819592999178858~6681463884</string>
 </dict>
 </plist>
