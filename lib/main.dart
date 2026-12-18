@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -84,6 +85,37 @@ Future<void> _servisPuaniniYenidenHesapla(String servisId) async {
   });
 }
 
+FirebaseOptions get _currentFirebaseOptions {
+  if (kIsWeb) {
+    return const FirebaseOptions(
+      apiKey: 'AIzaSyAd9sHkC9EB3QyOBvKAWgTObBTnKyHC1FE',
+      appId: '1:771920257967:web:4feb8ce6c6f99bbd71055a',
+      messagingSenderId: '771920257967',
+      projectId: 'ustam-cepte-e749a',
+      authDomain: 'ustam-cepte-e749a.firebaseapp.com',
+      storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
+    );
+  }
+  if (!kIsWeb && Platform.isIOS) {
+    return const FirebaseOptions(
+      apiKey: 'AIzaSyBBYWa9IAfCpzLN4CoFpBOgtHAVakwMb9I',
+      appId: '1:771920257967:ios:5bd4b9a1deb9bf8171055a',
+      messagingSenderId: '771920257967',
+      projectId: 'ustam-cepte-e749a',
+      storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
+      iosBundleId: 'com.sephartmedia.ustamapp',
+    );
+  }
+  return const FirebaseOptions(
+    apiKey: 'AIzaSyAd9sHkC9EB3QyOBvKAWgTObBTnKyHC1FE',
+    appId: '1:771920257967:web:4feb8ce6c6f99bbd71055a',
+    messagingSenderId: '771920257967',
+    projectId: 'ustam-cepte-e749a',
+    authDomain: 'ustam-cepte-e749a.firebaseapp.com',
+    storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
@@ -105,16 +137,15 @@ Future<void> main() async {
 
   try {
     if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: 'AIzaSyAd9sHkC9EB3QyOBvKAWgTObBTnKyHC1FE',
-          appId: '1:771920257967:web:4feb8ce6c6f99bbd71055a',
-          messagingSenderId: '771920257967',
-          projectId: 'ustam-cepte-e749a',
-          authDomain: 'ustam-cepte-e749a.firebaseapp.com',
-          storageBucket: 'ustam-cepte-e749a.firebasestorage.app',
-        ),
-      );
+      if (!kIsWeb && (Platform.isIOS || Platform.isAndroid)) {
+        try {
+          await Firebase.initializeApp();
+        } catch (_) {
+          await Firebase.initializeApp(options: _currentFirebaseOptions);
+        }
+      } else {
+        await Firebase.initializeApp(options: _currentFirebaseOptions);
+      }
     }
   } catch (e) {
     debugPrint('Firebase initialization error: $e');
