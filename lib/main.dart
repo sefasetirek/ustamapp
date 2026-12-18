@@ -250,6 +250,20 @@ class _UstamAppLogo extends StatelessWidget {
   }
 }
 
+double _toDouble(dynamic val, double defaultVal) {
+  if (val == null) return defaultVal;
+  if (val is num) return val.toDouble();
+  if (val is String) return double.tryParse(val.replaceAll(',', '.')) ?? defaultVal;
+  return defaultVal;
+}
+
+int _toInt(dynamic val, int defaultVal) {
+  if (val == null) return defaultVal;
+  if (val is num) return val.toInt();
+  if (val is String) return int.tryParse(val) ?? defaultVal;
+  return defaultVal;
+}
+
 // ============================================================================
 // VERİ MODELLERİ
 // ============================================================================
@@ -311,40 +325,78 @@ class _ServisModeli {
   });
 
   factory _ServisModeli.fromDoc(DocumentSnapshot doc) {
-    final d = (doc.data() as Map<String, dynamic>?) ?? {};
-    final durum = d['onayDurumu'] != null
-        ? d['onayDurumu'].toString()
-        : (d['yoneticiOnayliMi'] == false ? 'onay_bekliyor' : 'onaylandi');
+    try {
+      final d = (doc.data() as Map<String, dynamic>?) ?? {};
+      final durum = d['onayDurumu'] != null
+          ? d['onayDurumu'].toString()
+          : (d['yoneticiOnayliMi'] == false ? 'onay_bekliyor' : 'onaylandi');
 
-    return _ServisModeli(
-      id: doc.id,
-      dukkanAdi: (d['dukkanAdi'] ?? 'Moto Servis').toString(),
-      ustaAdi: (d['ustaAdi'] ?? 'Usta').toString(),
-      ustalar: List<String>.from(d['ustalar'] ?? []),
-      telefon: (d['telefon'] ?? '').toString(),
-      baktigiMarkalar: List<String>.from(d['baktigiMarkalar'] ?? []),
-      verilenHizmetler: List<String>.from(d['verilenHizmetler'] ?? []),
-      adres: (d['adres'] ?? '').toString(),
-      il: (d['il'] ?? '').toString(),
-      ilce: (d['ilce'] ?? '').toString(),
-      enlem: (d['enlem'] ?? 41.0082).toDouble(),
-      boylam: (d['boylam'] ?? 28.9784).toDouble(),
-      calismaSaatleri:
-      (d['calismaSaatleri'] ?? 'Hafta içi 09:00 - 19:00').toString(),
-      dukkanAcikMi: d['dukkanAcikMi'] ?? true,
-      yoneticiOnayliMi: d['yoneticiOnayliMi'] != false,
-      onayDurumu: durum,
-      redNedeni: (d['redNedeni'] ?? '').toString(),
-      banliMi: d['banliMi'] == true,
-      ortalamaPuan: (d['ortalamaPuan'] ?? 5.0).toDouble(),
-      yorumSayisi: (d['yorumSayisi'] ?? 0).toInt(),
-      begeniSayisi: (d['begeniSayisi'] ?? 0).toInt(),
-      sistemIndirimAktifMi: d['sistemIndirimAktifMi'] == true,
-      sistemIndirimTutari: (d['sistemIndirimTutari'] ?? 200).toInt(),
-      tamirRandevuAktifMi: d['tamirRandevuAktifMi'] ?? true,
-      konumaCagirAktifMi: d['konumaCagirAktifMi'] ?? true,
-      whatsappAktifMi: d['whatsappAktifMi'] ?? true,
-    );
+      return _ServisModeli(
+        id: doc.id,
+        dukkanAdi: (d['dukkanAdi'] ?? 'Moto Servis').toString(),
+        ustaAdi: (d['ustaAdi'] ?? 'Usta').toString(),
+        ustalar: d['ustalar'] is List
+            ? List<String>.from((d['ustalar'] as List).map((e) => e.toString()))
+            : <String>[],
+        telefon: (d['telefon'] ?? '').toString(),
+        baktigiMarkalar: d['baktigiMarkalar'] is List
+            ? List<String>.from((d['baktigiMarkalar'] as List).map((e) => e.toString()))
+            : <String>[],
+        verilenHizmetler: d['verilenHizmetler'] is List
+            ? List<String>.from((d['verilenHizmetler'] as List).map((e) => e.toString()))
+            : <String>[],
+        adres: (d['adres'] ?? '').toString(),
+        il: (d['il'] ?? '').toString(),
+        ilce: (d['ilce'] ?? '').toString(),
+        enlem: _toDouble(d['enlem'], 41.0082),
+        boylam: _toDouble(d['boylam'], 28.9784),
+        calismaSaatleri:
+            (d['calismaSaatleri'] ?? 'Hafta içi 09:00 - 19:00').toString(),
+        dukkanAcikMi: d['dukkanAcikMi'] != false,
+        yoneticiOnayliMi: d['yoneticiOnayliMi'] != false,
+        onayDurumu: durum,
+        redNedeni: (d['redNedeni'] ?? '').toString(),
+        banliMi: d['banliMi'] == true,
+        ortalamaPuan: _toDouble(d['ortalamaPuan'], 5.0),
+        yorumSayisi: _toInt(d['yorumSayisi'], 0),
+        begeniSayisi: _toInt(d['begeniSayisi'], 0),
+        sistemIndirimAktifMi: d['sistemIndirimAktifMi'] == true,
+        sistemIndirimTutari: _toInt(d['sistemIndirimTutari'], 200),
+        tamirRandevuAktifMi: d['tamirRandevuAktifMi'] != false,
+        konumaCagirAktifMi: d['konumaCagirAktifMi'] != false,
+        whatsappAktifMi: d['whatsappAktifMi'] != false,
+      );
+    } catch (e) {
+      debugPrint('_ServisModeli.fromDoc error: $e');
+      return _ServisModeli(
+        id: doc.id,
+        dukkanAdi: 'Moto Servis',
+        ustaAdi: 'Usta',
+        ustalar: const [],
+        telefon: '',
+        baktigiMarkalar: const [],
+        verilenHizmetler: const [],
+        adres: '',
+        il: '',
+        ilce: '',
+        enlem: 41.0082,
+        boylam: 28.9784,
+        calismaSaatleri: 'Hafta içi 09:00 - 19:00',
+        dukkanAcikMi: true,
+        yoneticiOnayliMi: true,
+        onayDurumu: 'onaylandi',
+        redNedeni: '',
+        banliMi: false,
+        ortalamaPuan: 5.0,
+        yorumSayisi: 0,
+        begeniSayisi: 0,
+        sistemIndirimAktifMi: false,
+        sistemIndirimTutari: 200,
+        tamirRandevuAktifMi: true,
+        konumaCagirAktifMi: true,
+        whatsappAktifMi: true,
+      );
+    }
   }
 }
 
@@ -2086,6 +2138,120 @@ class _ArkadaslarSayfasiState extends State<ArkadaslarSayfasi> {
     });
   }
 
+  Future<void> _kullaniciyiSikayetEt(String hedefUid, String hedefAdi) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Şikayet etmek için önce giriş yapın.')),
+      );
+      return;
+    }
+    final aciklamaController = TextEditingController();
+
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: kAnaBeyaz,
+        title: Text('$hedefAdi Kullanıcısını Şikayet Et'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Şikayet etme nedeninizi yazın:',
+              style: TextStyle(fontSize: 13, color: kIkincilGri),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: aciklamaController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Örn: Uygunsuz mesaj veya profil içeriği',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kMarkaKirmizi,
+              foregroundColor: kAnaBeyaz,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Şikayet Et'),
+          ),
+        ],
+      ),
+    );
+
+    if (onay == true) {
+      await FirebaseFirestore.instance.collection('sikayetler').add({
+        'sikayetEdenUid': user.uid,
+        'sikayetEdilenUid': hedefUid,
+        'sikayetEdilenAdi': hedefAdi,
+        'aciklama': aciklamaController.text.trim(),
+        'tarih': FieldValue.serverTimestamp(),
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Şikayetiniz yöneticilere iletildi.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _kullaniciyiEngelle(String hedefUid, String hedefAdi) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: kAnaBeyaz,
+        title: Text('$hedefAdi Engellensin mi?'),
+        content: Text(
+          '$hedefAdi kullanıcısını engellemek istediğinize emin misiniz? Bu kullanıcı listede gizlenecektir.',
+          style: const TextStyle(fontSize: 13, color: kIkincilGri),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kMarkaKirmizi,
+              foregroundColor: kAnaBeyaz,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Engelle'),
+          ),
+        ],
+      ),
+    );
+
+    if (onay == true) {
+      await FirebaseFirestore.instance
+          .collection('kullanicilar')
+          .doc(user.uid)
+          .set({
+        'engellenenler': FieldValue.arrayUnion([hedefUid]),
+      }, SetOptions(merge: true));
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$hedefAdi engellendi.')),
+        );
+        setState(() {});
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final benimUid = FirebaseAuth.instance.currentUser?.uid;
@@ -2156,11 +2322,14 @@ class _ArkadaslarSayfasiState extends State<ArkadaslarSayfasi> {
               List<String>.from(benimVerim['gelenIstekler'] ?? []);
               final gonderilenIstekUidleri =
               List<String>.from(benimVerim['gonderilenIstekler'] ?? []);
+              final engellenenler =
+              List<String>.from(benimVerim['engellenenler'] ?? []);
 
               final gorunurMotorcular = tumKisiler.where((k) {
                 if (k.uid == benimUid) return false;
                 if (!benimYoneticiMi && k.yoneticiMi) return false;
                 if (k.banliMi) return false;
+                if (engellenenler.contains(k.uid)) return false;
                 return true;
               }).toList();
 
@@ -2817,85 +2986,122 @@ class _ArkadaslarSayfasiState extends State<ArkadaslarSayfasi> {
               : 'Motosiklet belirtilmemiş',
           style: const TextStyle(fontSize: 12.5, color: kIkincilGri),
         ),
-        trailing: arkadasMi
-            ? OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.green.shade700,
-            side: BorderSide(color: Colors.green.shade300),
-          ),
-          onPressed: () {
-            if (benimUid != null) {
-              _istekReddetVeyaCikar(benimUid, kisi.uid);
-            }
-          },
-          icon: const Icon(Icons.check, size: 16),
-          label: const Text('Arkadaş', style: TextStyle(fontSize: 12)),
-        )
-            : benimYoneticiMi
-            ? ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: kKoyuAntrasit,
-            foregroundColor: kAnaBeyaz,
-            elevation: 0,
-          ),
-          onPressed: () {
-            if (benimUid != null) {
-              _yoneticiDirektArkadasEkle(
-                  benimUid, kisi.uid, kisi.adSoyad);
-            }
-          },
-          icon: const Icon(Icons.person_add, size: 16),
-          label: const Text('Direkt Ekle',
-              style: TextStyle(fontSize: 12)),
-        )
-            : istekGeldiMi
-            ? ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.green.shade700,
-            foregroundColor: kAnaBeyaz,
-            elevation: 0,
-          ),
-          onPressed: () {
-            if (benimUid != null) {
-              _istekOnayla(benimUid, kisi.uid, kisi.adSoyad);
-            }
-          },
-          child: const Text('Onayla',
-              style: TextStyle(fontSize: 12)),
-        )
-            : istekGonderildiMi
-            ? TextButton(
-          onPressed: () {
-            if (benimUid != null) {
-              _istekReddetVeyaCikar(benimUid, kisi.uid);
-            }
-          },
-          child: const Text(
-            'İstek Gönderildi',
-            style:
-            TextStyle(color: kIkincilGri, fontSize: 12),
-          ),
-        )
-            : ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: kMarkaKirmizi,
-            foregroundColor: kAnaBeyaz,
-            elevation: 0,
-          ),
-          onPressed: () {
-            if (benimUid == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                    content: Text(
-                        'Arkadaşlık isteği göndermek için önce giriş yapın.')),
-              );
-              return;
-            }
-            _istekGonder(benimUid, kisi.uid, kisi.adSoyad);
-          },
-          icon: const Icon(Icons.person_add_alt_1, size: 16),
-          label: const Text('Ekle',
-              style: TextStyle(fontSize: 12)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (arkadasMi)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.green.shade700,
+                  side: BorderSide(color: Colors.green.shade300),
+                ),
+                onPressed: () {
+                  if (benimUid != null) {
+                    _istekReddetVeyaCikar(benimUid, kisi.uid);
+                  }
+                },
+                icon: const Icon(Icons.check, size: 16),
+                label: const Text('Arkadaş', style: TextStyle(fontSize: 12)),
+              )
+            else if (benimYoneticiMi)
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kKoyuAntrasit,
+                  foregroundColor: kAnaBeyaz,
+                  elevation: 0,
+                ),
+                onPressed: () {
+                  if (benimUid != null) {
+                    _yoneticiDirektArkadasEkle(
+                        benimUid, kisi.uid, kisi.adSoyad);
+                  }
+                },
+                icon: const Icon(Icons.person_add, size: 16),
+                label: const Text('Direkt Ekle',
+                    style: TextStyle(fontSize: 12)),
+              )
+            else if (istekGeldiMi)
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.shade700,
+                  foregroundColor: kAnaBeyaz,
+                  elevation: 0,
+                ),
+                onPressed: () {
+                  if (benimUid != null) {
+                    _istekOnayla(benimUid, kisi.uid, kisi.adSoyad);
+                  }
+                },
+                child: const Text('Onayla',
+                    style: TextStyle(fontSize: 12)),
+              )
+            else if (istekGonderildiMi)
+              TextButton(
+                onPressed: () {
+                  if (benimUid != null) {
+                    _istekReddetVeyaCikar(benimUid, kisi.uid);
+                  }
+                },
+                child: const Text(
+                  'İstek Gönderildi',
+                  style: TextStyle(color: kIkincilGri, fontSize: 12),
+                ),
+              )
+            else
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kMarkaKirmizi,
+                  foregroundColor: kAnaBeyaz,
+                  elevation: 0,
+                ),
+                onPressed: () {
+                  if (benimUid == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Arkadaşlık isteği göndermek için önce giriş yapın.')),
+                    );
+                    return;
+                  }
+                  _istekGonder(benimUid, kisi.uid, kisi.adSoyad);
+                },
+                icon: const Icon(Icons.person_add_alt_1, size: 16),
+                label: const Text('Ekle',
+                    style: TextStyle(fontSize: 12)),
+              ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert, color: kIkincilGri, size: 20),
+              onSelected: (secim) {
+                if (secim == 'sikayet') {
+                  _kullaniciyiSikayetEt(kisi.uid, kisi.adSoyad);
+                } else if (secim == 'engelle') {
+                  _kullaniciyiEngelle(kisi.uid, kisi.adSoyad);
+                }
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: 'sikayet',
+                  child: Row(
+                    children: [
+                      Icon(Icons.flag_outlined, color: kMarkaKirmizi, size: 18),
+                      SizedBox(width: 8),
+                      Text('Kullanıcıyı Şikayet Et'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'engelle',
+                  child: Row(
+                    children: [
+                      Icon(Icons.block, color: kKoyuAntrasit, size: 18),
+                      SizedBox(width: 8),
+                      Text('Kullanıcıyı Engelle'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
