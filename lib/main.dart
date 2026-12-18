@@ -744,6 +744,12 @@ class ServisBulSayfasi extends StatefulWidget {
 
 class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
   final MapController _mapController = MapController();
+  late final Stream<User?> _oturumAkisi =
+      FirebaseAuth.instance.authStateChanges();
+  Stream<DocumentSnapshot>? _profilAkisi;
+  late Stream<QuerySnapshot> _servisAkisi =
+      FirebaseFirestore.instance.collection('servisler').snapshots();
+  String? _oturumUid;
   LatLng _kullaniciKonumu = const LatLng(41.0082, 28.9784);
   bool _konumAlindi = false;
   String? _konumUyariMesaji;
@@ -756,6 +762,14 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
   void initState() {
     super.initState();
     konumuYenileVeOdaklan();
+  }
+
+  Future<void> _sonGirisGuncelle(DocumentReference profil) async {
+    try {
+      await profil.update({'sonGirisTarihi': FieldValue.serverTimestamp()});
+    } on FirebaseException catch (hata) {
+      debugPrint('Son giriş zamanı güncellenemedi: ${hata.code}');
+    }
   }
 
   Future<void> konumuYenileVeOdaklan() async {
@@ -1422,17 +1436,31 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: _oturumAkisi,
       builder: (context, authSnap) {
         final user = authSnap.data;
+        if (_oturumUid != user?.uid) {
+          _oturumUid = user?.uid;
+          final profil = user == null
+              ? null
+              : FirebaseFirestore.instance
+                  .collection('kullanicilar')
+                  .doc(user.uid);
+          _profilAkisi = profil?.snapshots();
+          _servisAkisi =
+              FirebaseFirestore.instance.collection('servisler').snapshots();
+          if (profil != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _oturumUid == profil.id) {
+                _sonGirisGuncelle(profil);
+              }
+            });
+          }
+        }
 
         return StreamBuilder<DocumentSnapshot?>(
-          stream: user != null
-              ? FirebaseFirestore.instance
-              .collection('kullanicilar')
-              .doc(user.uid)
-              .snapshots()
-              : Stream<DocumentSnapshot?>.value(null),
+          key: ValueKey(user?.uid),
+          stream: _profilAkisi,
           builder: (context, uSnap) {
             final uData =
                 (uSnap.data?.data() as Map<String, dynamic>?) ?? {};
@@ -1444,21 +1472,21 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
             final motorTamBilgi =
             '$kayitliMotorMarka $kayitliMotorModel'.trim();
 
-            // Kullanıcı online durumunu güncelle
-            if (user != null) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                FirebaseFirestore.instance
-                    .collection('kullanicilar')
-                    .doc(user.uid)
-                    .set({'sonGirisTarihi': FieldValue.serverTimestamp()}, SetOptions(merge: true));
-              });
-            }
-
             return StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('servisler')
-                  .snapshots(),
+              stream: _servisAkisi,
               builder: (context, snapshot) {
+                String? servisMesaji;
+                if (snapshot.hasError) {
+                  final hata = snapshot.error;
+                  servisMesaji =
+                      'Servisler yüklenemedi. İnternet bağlantını kontrol et.';
+                  if (hata is FirebaseException &&
+                      hata.code == 'permission-denied') {
+                    servisMesaji = user == null
+                        ? 'Servisleri görmek için Profil sekmesinden giriş yap.'
+                        : 'Bu hesabın servisleri okuma izni yok.';
+                  }
+                }
                 final tumServisler = snapshot.hasData
                     ? snapshot.data!.docs
                     .map((d) => _ServisModeli.fromDoc(d))
@@ -1721,11 +1749,20 @@ class _ServisBulSayfasiState extends State<ServisBulSayfasi> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: _haritaGorunumu
-                            ? _haritaGorunumuWidget(
-                                filtrelenmisServisler, aktifFiltreMarkasi)
-                            : _listeGorunumuWidget(
-                                filtrelenmisServisler, aktifFiltreMarkasi),
+                        child: servisMesaji != null
+                            ? Center(
+                                child: Text(
+                                  servisMesaji,
+                                  textAlign: TextAlign.center,
+                                ),
+                              )
+                            : !snapshot.hasData
+                                ? const Center(child: CircularProgressIndicator())
+                                : _haritaGorunumu
+                                    ? _haritaGorunumuWidget(
+                                        filtrelenmisServisler, aktifFiltreMarkasi)
+                                    : _listeGorunumuWidget(
+                                        filtrelenmisServisler, aktifFiltreMarkasi),
                       ),
                     ),
                   ],
@@ -3622,6 +3659,18 @@ class HesabimPaneli extends StatelessWidget {
           .doc(kullaniciUid)
           .snapshots(),
       builder: (context, snapshot) {
+        String? profilMesaji;
+        if (snapshot.hasError) {
+          final hata = snapshot.error;
+          profilMesaji = hata is FirebaseException &&
+                  hata.code == 'permission-denied'
+              ? 'Bu hesabın profil bilgilerini okuma izni yok.'
+              : 'Profil bilgileri yüklenemedi.';
+        } else if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        } else if (!snapshot.data!.exists) {
+          profilMesaji = 'Bu oturum için profil kaydı bulunamadı.';
+        }
         final data = (snapshot.data?.data() as Map<String, dynamic>?) ?? {};
         final adSoyad = (data['adSoyad'] ?? 'Motorcu').toString();
         final motorBilgisi =
@@ -3632,6 +3681,11 @@ class HesabimPaneli extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (profilMesaji != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(profilMesaji),
+              ),
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -5318,7 +5372,44 @@ class YoneticiServisOnayListesi extends StatefulWidget {
 }
 
 class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
+  late Stream<QuerySnapshot> _servisAkisi;
+  bool _servisBeklemeSuresiDoldu = false;
   String _seciliFiltre = 'tumu';
+
+  @override
+  void initState() {
+    super.initState();
+    _servisleriDinle();
+  }
+
+  void _servisleriDinle() {
+    final akis = FirebaseFirestore.instance.collection('servisler').snapshots();
+    _servisAkisi = akis;
+    _servisBeklemeSuresiDoldu = false;
+    Future<void>.delayed(const Duration(seconds: 15), () {
+      if (mounted && identical(_servisAkisi, akis)) {
+        setState(() => _servisBeklemeSuresiDoldu = true);
+      }
+    });
+  }
+
+  Widget _servisYuklemeDurumu(String mesaj) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(mesaj, textAlign: TextAlign.center),
+            TextButton(
+              onPressed: () => setState(_servisleriDinle),
+              child: const Text('Tekrar Dene'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   String _telefonTemizle(String ham) {
     final rakamlar = ham.replaceAll(RegExp(r'\D'), '');
@@ -5996,7 +6087,8 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('servisler').snapshots(),
+      key: ObjectKey(_servisAkisi),
+      stream: _servisAkisi,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           final hata = snapshot.error;
@@ -6004,14 +6096,12 @@ class _YoneticiServisOnayListesiState extends State<YoneticiServisOnayListesi> {
                   hata.code == 'permission-denied'
               ? 'Bu hesabın servisleri okuma izni yok.'
               : 'Servisler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.';
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(mesaj, textAlign: TextAlign.center),
-            ),
-          );
+          return _servisYuklemeDurumu(mesaj);
         }
         if (!snapshot.hasData) {
+          if (_servisBeklemeSuresiDoldu) {
+            return _servisYuklemeDurumu('Servis listesi henüz alınamadı.');
+          }
           return const Center(
               child: CircularProgressIndicator(color: kMarkaKirmizi));
         }
